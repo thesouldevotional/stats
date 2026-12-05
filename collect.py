@@ -183,6 +183,19 @@ def main():
             if copy:
                 by_id[copy["id"]] = by_id[p["id"]]
                 replaced.add(p["id"])
+    # Buffer also picks up the TikToks published from TikTok Studio, with link and numbers but no verse:
+    # the one sent within an hour of a "tiktok_studio" time is that verse's TikTok and replaces its own row
+    studio_done = set()
+    for p in raw:
+        if p["id"] in by_id or p["channelService"] != "tiktok" or not p["sentAt"]:
+            continue
+        for m in mapping:
+            due = m.get("tiktok_studio")
+            if due and due not in studio_done and \
+                    abs((when(p) - datetime.fromisoformat(due.replace("Z", "+00:00"))).total_seconds()) < 3600:
+                by_id[p["id"]] = m
+                studio_done.add(due)
+                break
     posts = []
     for p in raw:
         if p["id"] in replaced:
@@ -230,7 +243,7 @@ def main():
     # since 2026-11-25 the TikToks are scheduled in TikTok Studio, not Buffer: posts.json gives their time
     # under "tiktok_studio" and, once out, the link under "links"
     for m in mapping:
-        if not m.get("tiktok_studio"):
+        if not m.get("tiktok_studio") or m["tiktok_studio"] in studio_done:
             continue
         due = datetime.fromisoformat(m["tiktok_studio"].replace("Z", "+00:00"))
         link = (m.get("links") or {}).get("tiktok")
